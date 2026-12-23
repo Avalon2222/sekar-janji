@@ -299,7 +299,7 @@
 }
 
 .film-cap--janji h2 {
-  font-size: clamp(44px, 7vw, 112px);
+  font-size: clamp(44px, min(7vw, 11.5vh), 112px);
   line-height: 0.98;
 }
 

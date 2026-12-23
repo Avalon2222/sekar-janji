@@ -96,7 +96,7 @@ const drafts: Draft[] = [
     id: "janji",
     enter: "dalam",
     blend: 0.015,
-    wide: { zoom: [1.2, 1.06], pan: [-0.03, 0.012, 0, 0] },
+    wide: { zoom: [1.2, 1.06], pan: [-0.03, 0.06, 0, 0.06] },
     tall: { zoom: [1.18, 1.05], pan: [0.01, 0.012, 0, 0] },
     depth: 1,
     effect: "air",
