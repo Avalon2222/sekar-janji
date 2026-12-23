@@ -1,0 +1,176 @@
+import type { PackageId } from "../../data/packages.ts";
+import type { VenueId, VenueKind } from "../../data/venues.ts";
+import { extraIds } from "../budget.ts";
+import type { ExtraId, Style } from "../budget.ts";
+import { addDays, daysBetween, isIso } from "../dates.ts";
+import { tidyCode } from "../tracker.ts";
+
+/** Membaca maksud pengunjung dari teks bebas, dalam bahasa Indonesia maupun Inggris. */
+
+export function readGuests(text: string): number | undefined {
+  const s = text.toLowerCase();
+  const match =
+    s.match(/(\d{2,4})\s*(?:-?an\s*)?(?:tamu|orang|undangan|pax|guests?|people|persons?|kepala|invitees?)\b/) ?? s.match(/(?:tamu|undangan|guests?|pax)\s*(?:sekitar|kira-kira|around|about|of|:)?\s*(\d{2,4})\b(?!\s*(?:juta|jt|ribu|rb|m\b|million|k\b))/);
+  if (!match) return undefined;
+  const value = Number(match[1]);
+  return value >= 10 && value <= 5000 ? value : undefined;
+}
+
+export function readPackage(text: string): PackageId | undefined {
+  const s = text.toLowerCase();
+  if (/destinasi|destination/.test(s)) return "destinasi";
+  if (/\bintim\b|intimate|kecil-?kecilan|small wedding/.test(s)) return "intim";
+  if (/pendamping hari|paket hari[- ]?h|koordinasi hari[- ]?h|hari[- ]?h (saja|aja|doang)|day[- ]of|on-the-day|coordinat(or|ion) only/.test(s)) return "harih";
+  if (/klasik|classic|full planning|perencanaan penuh|paket lengkap/.test(s)) return "klasik";
+  return undefined;
+}
+
+const venueWords: [VenueId, RegExp][] = [
+  ["uluwatu", /uluwatu|pecatu/],
+  ["jimbaran", /jimbaran/],
+  ["ubud", /ubud/],
+  ["sanur", /sanur/],
+  ["bedugul", /bedugul|beratan|bratan/],
+  ["borobudur", /borobudur|magelang|menoreh/],
+  ["prambanan", /prambanan|jogja|yogya|sleman/],
+  ["labuan-bajo", /labuan ?bajo|flores|komodo/],
+  ["jakarta", /jakarta|rumah kaca|glass ?house|ballroom/],
+];
+
+export function readVenue(text: string): VenueId | undefined {
+  const s = text.toLowerCase();
+  return venueWords.find(([, pattern]) => pattern.test(s))?.[0];
+}
+
+/** Jenis tempat yang disebut tanpa nama venue: "di pantai", "yang ada candinya". */
+export function readKind(text: string): VenueKind | undefined {
+  const s = text.toLowerCase();
+  if (/tebing|cliff/.test(s)) return "tebing";
+  if (/pantai|beach|pasir|tepi laut|seaside/.test(s)) return "pantai";
+  if (/danau|lake/.test(s)) return "danau";
+  if (/candi|temple/.test(s)) return "candi";
+  if (/taman|garden|sawah|rice/.test(s)) return "taman";
+  if (/gedung|indoor|dalam ruang|aula|\bhall\b/.test(s)) return "gedung";
+  if (/pulau|island|sabana|savanna/.test(s)) return "pulau";
+  return undefined;
+}
+
+export function readStyle(text: string): Style | undefined {
+  const s = text.toLowerCase();
+  if (/megah|mewah|glamor|grand|luxur|lavish/.test(s)) return "megah";
+  if (/anggun|elegan|elegant/.test(s)) return "anggun";
+  if (/hangat|sederhana|simpel|simple|hemat|warm|modest/.test(s)) return "hangat";
+  return undefined;
+}
+
+export function readExtras(text: string): ExtraId[] | undefined {
+  const s = text.toLowerCase();
+  const found = extraIds.filter((id) => {
+    if (id === "adat") return /prosesi adat|adat (lengkap|jawa|sunda|bali|minang|batak)|traditional (rites|ceremony)|siraman|midodareni/.test(s);
+    if (id === "band") return /\bband\b|akustik|acoustic|penyanyi|singer|live music/.test(s);
+    if (id === "film") return /same[- ]day|film hari yang sama|\bsde\b/.test(s);
+    if (id === "kembangapi") return /kembang api|sparkler|firework/.test(s);
+    if (id === "antar") return /antar[- ]jemput|shuttle|bus tamu|guest transport/.test(s);
+    return /after[- ]?party/.test(s);
+  });
+  if (found.length) return found;
+  if (/tanpa (tambahan|ekstra)|no extras|without extras/.test(s)) return [];
+  return undefined;
+}
+
+export function readWeekend(text: string): boolean | undefined {
+  const s = text.toLowerCase();
+  if (/hari kerja|weekday|senin|selasa|rabu|kamis|monday|tuesday|wednesday|thursday/.test(s)) return false;
+  if (/akhir pekan|weekend|sabtu|minggu(?! (depan|ini|lalu))|saturday|sunday/.test(s)) return true;
+  return undefined;
+}
+
+const MONTHS: [RegExp, number][] = [
+  [/jan(uari|uary)?/, 1],
+  [/feb(ruari|ruary)?|peb(ruari)?/, 2],
+  [/mar(et|ch)?/, 3],
+  [/apr(il)?/, 4],
+  [/mei|may/, 5],
+  [/jun(i|e)?/, 6],
+  [/jul(i|y)?/, 7],
+  [/agu(stus)?|agt|aug(ust)?/, 8],
+  [/sep(tember)?|sept/, 9],
+  [/okt(ober)?|oct(ober)?/, 10],
+  [/nov(ember)?|nop(ember)?/, 11],
+  [/des(ember)?|dec(ember)?/, 12],
+];
+const monthWord = "(jan(?:uari|uary)?|feb(?:ruari|ruary)?|peb(?:ruari)?|mar(?:et|ch)?|apr(?:il)?|mei|may|jun[ie]?|jul[iy]?|agu(?:stus)?|agt|aug(?:ust)?|sep(?:tember|t)?|okt(?:ober)?|oct(?:ober)?|nov(?:ember)?|nop(?:ember)?|des(?:ember)?|dec(?:ember)?)";
+const monthOf = (word: string): number => MONTHS.find(([pattern]) => new RegExp(`^(?:${pattern.source})$`).test(word))?.[1] ?? 0;
+const pad = (value: number) => String(value).padStart(2, "0");
+
+/** Bulan yang disebut tanpa tanggal: "bulan Juli", "in August". */
+export function readMonth(text: string): number | undefined {
+  const match = text.toLowerCase().match(new RegExp(`\\b${monthWord}\\b`));
+  if (!match) return undefined;
+  // "may" dan "mar" juga kata biasa dalam bahasa Inggris, jadi hanya dihitung kalau jelas soal waktu.
+  if (/^(may|mar)$/.test(match[1]!) && !/\b(in|bulan|month|next|this)\s+(may|mar)\b/.test(text.toLowerCase())) return undefined;
+  return monthOf(match[1]!) || undefined;
+}
+
+/**
+ * Tanggal pernikahan yang disebut: "17 Juli 2027", "July 17, 2027", "17/7/2027", "2027-07-17".
+ * Tanpa tahun, dipilih kejadian berikutnya setelah hari ini.
+ */
+export function readDate(text: string, today: string): string | undefined {
+  const s = text.toLowerCase();
+  const build = (year: number | undefined, month: number, day: number): string | undefined => {
+    if (!month || day < 1 || day > 31) return undefined;
+    if (year !== undefined) {
+      const iso = `${year < 100 ? 2000 + year : year}-${pad(month)}-${pad(day)}`;
+      return isIso(iso) ? iso : undefined;
+    }
+    const thisYear = Number(today.slice(0, 4));
+    for (const candidate of [thisYear, thisYear + 1]) {
+      const iso = `${candidate}-${pad(month)}-${pad(day)}`;
+      if (isIso(iso) && daysBetween(today, iso) > 0) return iso;
+    }
+    return undefined;
+  };
+  const iso = s.match(/\b(20\d{2})-(\d{1,2})-(\d{1,2})\b/);
+  if (iso) return build(Number(iso[1]), Number(iso[2]), Number(iso[3]));
+  const numeric = s.match(/\b(\d{1,2})[/.-](\d{1,2})[/.-](20\d{2}|\d{2})\b/);
+  if (numeric) return build(Number(numeric[3]), Number(numeric[2]), Number(numeric[1]));
+  const dayFirst = s.match(new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?${monthWord}\\b(?:[\\s,]+(20\\d{2}))?`));
+  if (dayFirst) return build(dayFirst[3] ? Number(dayFirst[3]) : undefined, monthOf(dayFirst[2]!), Number(dayFirst[1]));
+  const monthFirst = s.match(new RegExp(`\\b${monthWord}\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b(?!\\s*(?:tamu|orang|guests?|people|pax))(?:[\\s,]+(20\\d{2}))?`));
+  if (monthFirst) return build(monthFirst[3] ? Number(monthFirst[3]) : undefined, monthOf(monthFirst[1]!), Number(monthFirst[2]));
+  if (/\bbesok\b|\btomorrow\b/.test(s)) return addDays(today, 1);
+  return undefined;
+}
+
+/** Kode pelacak yang disebut: SJ-2707-014, sj2707014, "SJ 2707 014". */
+export function readCode(text: string): string | undefined {
+  const match = text.match(/\bsj[\s-]?\d{4}[\s-]?\d{3}\b/i);
+  return match ? tidyCode(match[0]) : undefined;
+}
+
+/** Semua nominal rupiah di sebuah teks: "Rp 450 juta", "1,2 miliar", "Rp 68.000.000", "300 million", "750 ribu". */
+export function amountsIn(text: string): number[] {
+  const found: number[] = [];
+  const pattern = /(?:rp\.?\s*)?(\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d+)?)\s*(miliar|milyar|billion|bn|juta|jt|million|mio|m\b|ribu|rb|k\b|thousand)(?![a-z])|rp\.?\s*(\d{1,3}(?:[.,]\d{3})+|\d+)/gi;
+  for (const match of text.matchAll(pattern)) {
+    if (match[3]) {
+      found.push(Number(match[3].replace(/[.,]/g, "")));
+      continue;
+    }
+    const raw = match[1]!;
+    const value = /^\d{1,3}([.,]\d{3})+$/.test(raw) ? Number(raw.replace(/[.,]/g, "")) : Number(raw.replace(",", "."));
+    const unit = match[2]!.toLowerCase();
+    // "M" berarti miliar di Indonesia dan million dalam bahasa Inggris. Anggaran pernikahan di bawah 20 pasti miliar.
+    const scale = /^(miliar|milyar|billion|bn)$/.test(unit) ? 1e9 : unit === "m" ? (value < 20 ? 1e9 : 1e6) : /^(juta|jt|million|mio)$/.test(unit) ? 1e6 : 1e3;
+    found.push(Math.round(value * scale));
+  }
+  return found;
+}
+
+/** Anggaran keseluruhan yang disebut pengunjung. */
+export function readBudget(text: string): number | undefined {
+  const s = text.toLowerCase();
+  if (!/budget|bujet|anggaran|dana|maks|max|di ?bawah|kurang dari|under|below|up to|sampai|cuma punya|only have|afford|punya uang|modal/.test(s)) return undefined;
+  return amountsIn(text).find((value) => value >= 20_000_000 && value <= 20_000_000_000);
+}
