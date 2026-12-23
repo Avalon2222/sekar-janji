@@ -878,3 +878,45 @@ html[data-film] .top-note {
     scroll-behavior: auto !important;
   }
 }
+
+/* Halaman 404 */
+.lost {
+  min-height: 100vh;
+  min-height: 100svh;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 18px;
+  padding: 72px var(--pad);
+  text-align: center;
+}
+
+.lost-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 18px;
+  font-family: var(--font-display), "Bodoni MT", Didot, "Times New Roman", serif;
+  font-size: 22px;
+  color: var(--ink);
+}
+
+.lost-brand svg {
+  width: 30px;
+  height: 30px;
+  color: var(--brass);
+}
+
+.lost .display {
+  max-width: 16ch;
+}
+
+.lost .lede {
+  max-width: 46ch;
+}
+
+.lost-en {
+  max-width: 46ch;
+  color: var(--ink-faint);
+  font-size: 15px;
+}
