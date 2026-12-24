@@ -1132,8 +1132,6 @@
     line-height: 1;
     text-align: right;
     white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
 
   .budget-live svg {
@@ -1141,14 +1139,24 @@
   }
 }
 
-@media (max-width: 400px) {
+/* Angka miliaran butuh tempat, jadi labelnya mengalah di layar HP. */
+@media (max-width: 440px) {
   .budget-live span {
     display: none;
   }
 
   .budget-live b {
     text-align: left;
-    font-size: 20px;
+  }
+}
+
+@media (max-width: 359px) {
+  .budget-live b {
+    font-size: 18px;
+  }
+
+  .budget-total {
+    font-size: 28px;
   }
 }
 
