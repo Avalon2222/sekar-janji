@@ -1,3 +1,4 @@
+import { packages } from "../../data/packages.ts";
 import type { PackageId } from "../../data/packages.ts";
 import type { VenueId, VenueKind } from "../../data/venues.ts";
 import { extraIds } from "../budget.ts";
@@ -22,6 +23,35 @@ export function readPackage(text: string): PackageId | undefined {
   if (/\bintim\b|intimate|kecil-?kecilan|small wedding/.test(s)) return "intim";
   if (/pendamping hari|paket hari[- ]?h|koordinasi hari[- ]?h|hari[- ]?h (saja|aja|doang)|day[- ]of|on-the-day|coordinat(or|ion) only/.test(s)) return "harih";
   if (/klasik|classic|full planning|perencanaan penuh|paket lengkap/.test(s)) return "klasik";
+  return readPackageByPlace(s);
+}
+
+const packageOrder = packages.map((item) => item.id);
+const packageByFee = [...packages].sort((a, b) => a.fee - b.fee).map((item) => item.id);
+const placeWords = ["pertama|kesatu|first", "kedua|second", "ketiga|third", "keempat|fourth"].map((words) => new RegExp(`^(?:${words})$`));
+const notAPlace = "(?!\\s*(?:hari|malam|orang|tamu|jam|juta|jt|bulan|minggu|tahun|kru|pax|days?|nights?|guests?|people|hours?|months?|weeks?))";
+const packageNumber = new RegExp(`paket\\s+(?:yang\\s+)?(?:nomor\\s*|no\\.?\\s*|ke-?\\s*)?([1-4])\\b${notAPlace}|package\\s+(?:number\\s+|no\\.?\\s*|#)?([1-4])\\b${notAPlace}`);
+const packageWord = /paket\s+(?:yang\s+)?(pertama|kesatu|kedua|ketiga|keempat|terakhir)\b|\b(first|second|third|fourth|last)\s+package\b/;
+const cheapest = "paling murah|termurah|paling hemat|paling terjangkau";
+const priciest = "paling mahal|termahal|paling lengkap|terlengkap";
+const cheapestPackage = new RegExp(`paket\\s+(?:apa\\s+)?(?:yang\\s+)?(?:${cheapest})|(?:${cheapest})\\s+(?:itu\\s+)?paket|(?:cheapest|most affordable|lowest[- ]priced)\\s+package`);
+const priciestPackage = new RegExp(`paket\\s+(?:apa\\s+)?(?:yang\\s+)?(?:${priciest})|(?:${priciest})\\s+(?:itu\\s+)?paket|(?:most expensive|priciest|most complete)\\s+package`);
+
+/**
+ * Pengunjung sering menunjuk daftar alih-alih menyebut nama: "paket kedua", "paket nomor 3",
+ * "the cheapest package". Urutan dan harganya diambil dari data yang sama dengan halaman.
+ */
+function readPackageByPlace(s: string): PackageId | undefined {
+  const number = s.match(packageNumber);
+  if (number) return packageOrder[Number(number[1] ?? number[2]) - 1];
+  const word = s.match(packageWord);
+  if (word) {
+    const place = word[1] ?? word[2]!;
+    if (place === "terakhir" || place === "last") return packageOrder.at(-1);
+    return packageOrder[placeWords.findIndex((pattern) => pattern.test(place))];
+  }
+  if (cheapestPackage.test(s)) return packageByFee[0];
+  if (priciestPackage.test(s)) return packageByFee.at(-1);
   return undefined;
 }
 
