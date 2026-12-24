@@ -2,7 +2,7 @@
 
 **Kalian cukup bilang ya.** Situs wedding planner & organizer di Bali dengan cerita yang digerakkan gulir: dari gedung studio di Jimbaran, pintunya terbuka, kamera masuk ke ruang konsultasi, calon pengantin memilih paket, lalu tiba di hari pernikahan di tebing Uluwatu tepat saat matahari turun.
 
-**Demo:** https://sekar-janji.vercel.app
+**Demo:** https://sekarjanji.adfastones.com
 
 > **Proyek konsep** rancangan [ADFA STONES](https://adfastones.com/?ref=sekar-janji). Sekar Janji adalah nama contoh. Studio, harga, venue, ketersediaan tanggal, ulasan, dan kode pelacak di dalamnya adalah data contoh untuk memperlihatkan cara kerja situsnya.
 
@@ -141,7 +141,7 @@ Kode dirilis dengan lisensi [MIT](LICENSE).
 
 **All you have to say is yes.** A wedding planner & organizer site set in Bali, built around a scroll-driven story: from the studio house in Jimbaran, the door opens, the camera walks into the consultation room, the couple picks a package, and it ends on the wedding day on an Uluwatu cliff, right as the sun goes down.
 
-**Demo:** https://sekar-janji.vercel.app/?lang=en
+**Demo:** https://sekarjanji.adfastones.com/?lang=en
 
 > A **concept project** by [ADFA STONES](https://adfastones.com/?ref=sekar-janji). Sekar Janji is a sample name. The studio, prices, venues, date availability, reviews, and tracking codes are sample data that show how the site works.
 
