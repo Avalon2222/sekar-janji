@@ -524,8 +524,14 @@ export function engineAnswer(turns: Turn[], lang: Lang, today: string = todayIso
     };
   }
 
+  // Sapaan dan ucapan terima kasih yang berdiri sendiri tidak perlu ditulis ulang.
+  if (s.trim().length <= 28 && (greets.test(s.trim()) || thanks.test(s))) return { fixed: true, ...topicAnswer(text, lang) };
+
   return null;
 }
+
+const greets = /^(hai|halo|hello|hi|hey|pagi|siang|sore|malam|selamat|permisi|assalam)/i;
+const thanks = /terima kasih|makasih|thanks|thank you|thx/i;
 
 type Topic = { test: RegExp; section?: Section; reply: (lang: Lang) => string };
 
@@ -607,10 +613,10 @@ export function topicAnswer(text: string, lang: Lang): Answer {
   const topic = topics.find((item) => item.test.test(s));
   if (topic) return { section: topic.section, text: topic.reply(lang) };
 
-  if (/^(hai|halo|hello|hi|hey|pagi|siang|sore|malam|selamat|permisi|assalam)/i.test(s.trim())) {
+  if (greets.test(s.trim())) {
     return { text: id ? `Halo! Saya ${site.assistant}. Saya bisa memperkirakan biaya pernikahan, mengecek tanggal, menyarankan venue, atau menjelaskan paket. Mau mulai dari mana?` : `Hello! I am ${site.assistant}. I can estimate a wedding budget, check a date, suggest venues, or explain the packages. Where shall we start?` };
   }
-  if (/terima kasih|makasih|thanks|thank you|thx/i.test(s)) return { text: id ? "Sama-sama. Kalau sudah siap bercerita, formulir konsultasi ada di bagian bawah halaman." : "You are welcome. When you are ready to tell us the story, the consultation form is at the bottom of the page." };
+  if (thanks.test(s)) return { text: id ? "Sama-sama. Kalau sudah siap bercerita, formulir konsultasi ada di bagian bawah halaman." : "You are welcome. When you are ready to tell us the story, the consultation form is at the bottom of the page." };
 
   return { section: "konsultasi", text: fallbackText(lang) };
 }

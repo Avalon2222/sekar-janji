@@ -37,6 +37,8 @@ function tidy(raw: string, lang: Lang): string {
     .replace(/\\n/g, "\n")
     .replace(/\*\*|^#+\s*/gm, "")
     .replace(/[\u2010\u2011]/g, "-")
+    .replace(/\s[\u2013\u2014]\s/g, ", ")
+    .replace(/[\u2018\u2019]/g, "'")
     .replace(/(\d)[ \u00a0\u202f](?=\d{3}\b)/g, lang === "id" ? "$1." : "$1,")
     .replace(/(\d)[ \u00a0\u202f]+%/g, "$1%")
     .replace(/\n{2,}/g, "\n")
@@ -120,6 +122,10 @@ export async function answer(turns: Turn[], lang: Lang, key: string | undefined)
   }
   const deadline = Date.now() + DEADLINE_MS;
   const messages = [{ role: "system", content: systemPrompt(lang) }, ...turns.map((turn) => ({ role: turn.role, content: turn.text }))];
+  const draft = engine ? undefined : topicAnswer(turns.at(-1)?.text ?? "", lang);
+  if (draft && !isUnknown(turns, lang, today)) {
+    messages.push({ role: "system", content: `RUJUKAN dari data situs untuk pesan terakhir:\n${draft.text}\nJawab dengan isi rujukan ini. Boleh diringkas dan disesuaikan dengan pertanyaannya, tetapi jangan menambah layanan, angka, atau janji yang tidak tertulis di rujukan atau FAKTA.` });
+  }
   if (engine?.card) messages.push({ role: "system", content: `KARTU sudah disiapkan server dan tampil di bawah jawabanmu:\n${cardText(engine.card)}\nTulis satu atau dua kalimat pengantar saja, tanpa menjelaskan apa yang termasuk di dalam perkiraannya.` });
 
   for (const model of key ? MODELS : []) {

@@ -340,11 +340,22 @@ test("jawaban model: permintaan di luar topik diarahkan kembali, sapaan tidak", 
   assert.deepEqual(readModelReply(reply("Kucing kecil melangkah lembut.", "", false), poem, "id", today), outsideAnswer("id"));
   assert.match(outsideAnswer("en").text, /outside what I can help with/);
   // Model menilai di luar topik, tetapi mesin mengenali pesannya: jawaban model tetap dipakai.
-  const hello = ask("Halo");
-  assert.equal(isUnknown(hello, "id", today), false);
-  assert.equal(readModelReply(reply("Halo! Ada yang bisa kami bantu?", "", false), hello, "id", today)!.text, "Halo! Ada yang bisa kami bantu?");
-  // Baris baru yang ditulis model sebagai dua karakter dirapikan.
-  assert.equal(readModelReply(reply("Baris satu.\\nBaris dua."), hello, "id", today)!.text, "Baris satu.\nBaris dua.");
+  const rain = ask("Bagaimana kalau hujan?");
+  assert.equal(isUnknown(rain, "id", today), false);
+  assert.equal(readModelReply(reply("Setiap acara luar ruang punya denah kedua.", "", false), rain, "id", today)!.text, "Setiap acara luar ruang punya denah kedua.");
+  // Baris baru yang ditulis model sebagai dua karakter dirapikan, begitu juga tanda pisah panjang.
+  assert.equal(readModelReply(reply("Baris satu.\\nBaris dua."), rain, "id", today)!.text, "Baris satu.\nBaris dua.");
+  assert.equal(readModelReply(reply("Bisa \u2013 lewat panggilan video."), rain, "id", today)!.text, "Bisa, lewat panggilan video.");
+});
+
+test("sapaan dan ucapan terima kasih yang berdiri sendiri dijawab mesin", () => {
+  const hello = engineAnswer(ask("halo kak"), "id", today)!;
+  assert.equal(hello.fixed, true);
+  assert.match(hello.text, /Saya Sekar/);
+  assert.equal(engineAnswer(ask("makasih ya"), "id", today)!.fixed, true);
+  assert.match(engineAnswer(ask("thanks!"), "en", today)!.text, /You are welcome/);
+  // Sapaan yang diikuti pertanyaan tetap diteruskan.
+  assert.equal(engineAnswer(ask("Halo, apa yang membuat kalian berbeda dari yang lain?"), "id", today), null);
 });
 
 test("jawaban model: jawaban tetap dari mesin tidak pernah ditimpa", () => {
