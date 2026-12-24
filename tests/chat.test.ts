@@ -346,6 +346,28 @@ test("jawaban model: permintaan di luar topik diarahkan kembali, sapaan tidak", 
   // Baris baru yang ditulis model sebagai dua karakter dirapikan, begitu juga tanda pisah panjang.
   assert.equal(readModelReply(reply("Baris satu.\\nBaris dua."), rain, "id", today)!.text, "Baris satu.\nBaris dua.");
   assert.equal(readModelReply(reply("Bisa \u2013 lewat panggilan video."), rain, "id", today)!.text, "Bisa, lewat panggilan video.");
+  assert.equal(readModelReply(reply("Bisa\u2014lewat panggilan video."), rain, "id", today)!.text, "Bisa, lewat panggilan video.");
+});
+
+test("\"berapa\" yang bukan soal harga tidak dijawab dengan daftar biaya", () => {
+  for (const text of ["Alamat studionya di mana, buka jam berapa?", "Berapa lama persiapannya?", "Berapa orang kru kalian di hari-H?", "How many people are on your crew?"]) {
+    assert.equal(engineAnswer(ask(text), /how/i.test(text) ? "en" : "id", today), null, text);
+  }
+  assert.match(localAnswer(ask("Alamat studionya di mana, buka jam berapa?"), "id", today).text, /Jimbaran/);
+  assert.match(localAnswer(ask("Berapa orang kru kalian di hari-H?"), "id", today).text, /Kru kami di hari-H/);
+  // Yang memang soal harga tetap dijawab mesin.
+  assert.match(engineAnswer(ask("Berapa biayanya?"), "id", today)!.text, /Biaya jasa kami per paket/);
+  assert.equal(engineAnswer(ask("150 tamu di Uluwatu, berapa?"), "id", today)!.card?.kind, "budget");
+});
+
+test("pertanyaan soal apa yang membedakan kami dijawab dari cara kerja, bukan daftar paket", () => {
+  for (const [text, lang] of [["Apa bedanya kalian dengan WO lain?", "id"], ["Kenapa harus pilih Sekar Janji?", "id"], ["What makes you different from other planners?", "en"]] as const) {
+    const reply = topicAnswer(text, lang);
+    assert.equal(reply.section, "proses", text);
+    assert.match(reply.text, lang === "id" ? /komisi/ : /commission/, text);
+  }
+  assert.equal(topicAnswer("Apa bedanya paket Intim dan Klasik?", "id").section, "paket");
+  assert.match(topicAnswer("Kelebihan paket Klasik apa?", "id").text, /^Klasik:/);
 });
 
 test("sapaan dan ucapan terima kasih yang berdiri sendiri dijawab mesin", () => {

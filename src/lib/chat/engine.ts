@@ -34,6 +34,9 @@ export type Answer = {
 };
 
 const asksCost = /harga|biaya|berapa|tarif|bayar|total|hitung|rincian|ongkos|estimasi|perkiraan|habis berapa|price|cost|how much|\bfee\b|quote|calculate|breakdown|estimate/i;
+/** "Berapa" dan "how" yang bukan soal harga: jam buka, lama persiapan, jumlah kru. */
+const notPrice = /jam berapa|berapa (lama|orang|kru|tamu|hari|kali|jauh|jam|bulan|minggu|pertemuan|tim|venue|paket|banyak (orang|tamu|kru|venue|paket))|how (long|many|far|early|soon|late)|what time/g;
+const asksPrice = (s: string): boolean => asksCost.test(s.replace(notPrice, " "));
 const asksConcept = /\b(asli|nyata|beneran|sungguhan|fiktif|rekaan|palsu|penipuan|real|fake|scam|legit)\b|siapa (yang )?(buat|bikin|membuat)|who (made|built|created)|proyek konsep|concept project|\bdemo\b/i;
 const asksPayNow = /\bdp\b|uang muka|tanda jadi|down ?payment|booking fee|deposit|(bayar|transfer|pay) (dulu |langsung )?(sekarang|di ?sini|now|here|online)|cara (bayar|pembayaran)|termin|cicil|installment|payment (terms|schedule|method)/i;
 const asksCompare = /\bbeda(nya)?\b|perbedaan|banding|compare|comparison|difference|\bvs\b|versus|pilih (yang )?mana|which (one|package)|paket (apa|mana)|cocok|suit/i;
@@ -258,7 +261,7 @@ export function engineAnswer(turns: Turn[], lang: Lang, today: string = todayIso
   const guestsNow = readGuests(text);
   const budget = readBudget(text);
 
-  const sameDate = !dateNow && plan.date && asksSameDate.test(s) && !asksCost.test(s) ? plan.date : undefined;
+  const sameDate = !dateNow && plan.date && asksSameDate.test(s) && !asksPrice(s) ? plan.date : undefined;
   const dateAsked = dateNow ?? sameDate;
   if (dateAsked && !budget) {
     const dateNow = dateAsked;
@@ -310,7 +313,7 @@ export function engineAnswer(turns: Turn[], lang: Lang, today: string = todayIso
   }
 
   const leadDays = readLeadDays(text);
-  if (leadDays !== undefined && aboutTheDay.test(s) && !aboutMeeting.test(s) && !budget && !asksCost.test(s) && !asksVenue.test(s)) {
+  if (leadDays !== undefined && aboutTheDay.test(s) && !aboutMeeting.test(s) && !budget && !asksPrice(s) && !asksVenue.test(s)) {
     const leadText = { ideal: id ? "waktunya ideal" : "ideal lead time", cepat: id ? "masih bisa lewat jalur cepat" : "still possible on the fast track", mepet: id ? "terlalu mepet" : "too close" };
     const lines = packages.map((item) => {
       const lead = leadOf(leadDays, item.id);
@@ -413,7 +416,7 @@ export function engineAnswer(turns: Turn[], lang: Lang, today: string = todayIso
   }
 
   const kind = readKind(text);
-  if (venueNow && asksWhichVenue.test(s) && !asksCost.test(s) && !/paket|package/.test(s)) {
+  if (venueNow && asksWhichVenue.test(s) && !asksPrice(s) && !/paket|package/.test(s)) {
     const guests = guestsNow ?? plan.guests;
     const named = venueById(venueNow);
     const region = regionNames[named.region][lang];
@@ -456,7 +459,7 @@ export function engineAnswer(turns: Turn[], lang: Lang, today: string = todayIso
       text: `${opening}${more}${guests ? "" : id ? " Sebutkan jumlah tamu supaya saya saring yang muat." : " Tell me the guest count and I will narrow them down."}`,
     };
   }
-  if (asksVenue.test(s) && !venueNow && !asksCost.test(s) && !/paket|package/.test(s)) {
+  if (asksVenue.test(s) && !venueNow && !asksPrice(s) && !/paket|package/.test(s)) {
     const guests = guestsNow ?? plan.guests;
     let list = venues.filter((venue) => !guests || venue.capacity >= guests);
     if (kind && list.some((venue) => venue.kind === kind)) list = list.filter((venue) => venue.kind === kind);
@@ -484,9 +487,9 @@ export function engineAnswer(turns: Turn[], lang: Lang, today: string = todayIso
   const packageNow = readPackage(text);
   const sizing = guestsNow !== undefined || readStyle(text) !== undefined || readExtras(text) !== undefined;
   const earlier = turns.slice(0, -1).filter((turn) => turn.role === "user");
-  const costThread = earlier.some((turn) => asksCost.test(turn.text.toLowerCase()) || readBudget(turn.text) !== undefined);
+  const costThread = earlier.some((turn) => asksPrice(turn.text.toLowerCase()) || readBudget(turn.text) !== undefined);
   const followUp = costThread && (sizing || Boolean(venueNow) || Boolean(packageNow)) && text.length < 60 && !asksCompare.test(s);
-  const wantsTotal = (asksCost.test(s) && (sizing || Boolean(venueNow) || plan.guests !== undefined)) || followUp;
+  const wantsTotal = (asksPrice(s) && (sizing || Boolean(venueNow) || plan.guests !== undefined)) || followUp;
   if (costThread && asksCovered.test(s) && !packageNow) {
     const { input } = budgetFromPlan(plan, lang);
     const covered = estimate(input)
@@ -516,7 +519,7 @@ export function engineAnswer(turns: Turn[], lang: Lang, today: string = todayIso
     };
   }
 
-  if (asksCost.test(s) && !packageNow && !/vendor|katering|catering|dekor|foto|venue|sewa/.test(s)) {
+  if (asksPrice(s) && !packageNow && !/vendor|katering|catering|dekor|foto|venue|sewa/.test(s)) {
     return {
       fixed: true,
       section: "paket",
@@ -537,6 +540,9 @@ type Topic = { test: RegExp; section?: Section; reply: (lang: Lang) => string };
 
 const faq = (index: number) => (lang: Lang) => faqs[index]!.a[lang];
 const promise = (index: number) => (lang: Lang) => `${promises[index]!.title[lang]}. ${promises[index]!.body[lang]}`;
+
+/** "Apa bedanya kalian dengan yang lain?" bukan soal membandingkan paket. */
+const asksWhyUs = /berbeda|keunggulan|kelebihan|istimewa|unggul|kenapa (harus |mesti )?(pilih|memilih|pakai)|(beda|bedanya|perbedaan)[^.?!]{0,30}(wo|organizer|planner|vendor|yang) lain|why (choose|pick|you\b|should we)|different from|stand out|sets? (you|us) apart|other (planners|organi[sz]ers)/i;
 
 const topics: Topic[] = [
   { test: /hujan|rain|cuaca|weather|badai|storm|angin|wind/i, section: "tanya", reply: faq(3) },
@@ -600,6 +606,9 @@ export function topicAnswer(text: string, lang: Lang): Answer {
   const s = text.toLowerCase();
 
   const paket = readPackage(text);
+  if (asksWhyUs.test(s) && !paket) {
+    return { section: "proses", text: `${id ? "Yang kami pegang di setiap pernikahan:" : "What we hold to at every wedding:"}\n${promises.map((item) => `• ${item.title[lang]}. ${item.body[lang]}`).join("\n")}` };
+  }
   if (asksCompare.test(s) && !readVenue(text)) {
     return {
       section: "paket",
