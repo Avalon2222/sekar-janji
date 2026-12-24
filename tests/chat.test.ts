@@ -6,11 +6,11 @@ import { venueById } from "../src/data/venues.ts";
 import { defaultBudget, estimate, venuesFor } from "../src/lib/budget.ts";
 import { slotOf } from "../src/lib/dates.ts";
 import { rupiah } from "../src/lib/format.ts";
-import { cardText, engineAnswer, guestsWithin, localAnswer, planFromTurns, topicAnswer } from "../src/lib/chat/engine.ts";
+import { cardText, engineAnswer, guestsWithin, isUnknown, localAnswer, outsideAnswer, planFromTurns, topicAnswer } from "../src/lib/chat/engine.ts";
 import type { Turn } from "../src/lib/chat/engine.ts";
 import { facts, systemPrompt } from "../src/lib/chat/knowledge.ts";
 import { figuresIn, readModelReply } from "../src/lib/chat/model.ts";
-import { amountsIn, readBudget, readCode, readDate, readExtras, readGuests, readKind, readMonth, readPackage, readStyle, readVenue, readWeekend } from "../src/lib/chat/read.ts";
+import { amountsIn, readBudget, readCode, readDate, readExtras, readGuests, readKind, readLeadDays, readMonth, readPackage, readStyle, readVenue, readWeekend } from "../src/lib/chat/read.ts";
 
 const today = "2026-12-24";
 const ask = (...texts: string[]): Turn[] => texts.map((text) => ({ role: "user" as const, text }));
@@ -192,6 +192,81 @@ test("venue menurut jumlah tamu", () => {
   assert.match(none.text, /Belum ada venue/);
 });
 
+test("saran venue di sekitar tempat yang disebut tidak keluar dari wilayahnya", () => {
+  const jogja = engineAnswer(ask("Kami mau nikah 300 tamu di Jogja, venue apa yang cocok?"), "id", today)!;
+  assert.equal(jogja.fixed, true);
+  assert.match(jogja.text, /Pelataran Prambanan/);
+  assert.doesNotMatch(jogja.text, /Sanur|Jimbaran|Uluwatu/);
+  assert.equal(jogja.card?.kind, "venues");
+  if (jogja.card?.kind !== "venues") return;
+  assert.equal(jogja.card.venue, "prambanan");
+  for (const line of jogja.card.lines) assert.doesNotMatch(line, /Bali/);
+
+  const small = engineAnswer(ask("200 tamu di Uluwatu, ada saran venue?"), "id", today)!;
+  assert.match(small.text, /muat sampai 150 tamu/);
+  assert.match(small.text, /Pantai Jimbaran/);
+  assert.doesNotMatch(small.text, /Prambanan|Jakarta/);
+
+  const none = engineAnswer(ask("Which venue would you suggest in Ubud for 400 guests?"), "en", today)!;
+  assert.match(none.text, /None of our curated venues in Bali fits/);
+  assert.match(none.text, /Prambanan Grounds/);
+
+  // Bertanya tentang satu venue, bukan minta saran: tetap dijawab dari keterangan venuenya.
+  assert.equal(engineAnswer(ask("Venue di Uluwatu itu seperti apa?"), "id", today), null);
+  assert.match(localAnswer(ask("Venue di Uluwatu itu seperti apa?"), "id", today).text, /Tebing Karang Uluwatu/);
+});
+
+test("jarak waktu tanpa tanggal: paket yang masih mungkin dihitung dari data paket", () => {
+  assert.equal(readLeadDays("nikahnya 2 bulan lagi, masih keburu?"), 60);
+  assert.equal(readLeadDays("sebulan lagi"), 30);
+  assert.equal(readLeadDays("tiga minggu lagi"), 21);
+  assert.equal(readLeadDays("tahun depan"), 365);
+  assert.equal(readLeadDays("our wedding is in six weeks"), 42);
+  assert.equal(readLeadDays("8 months from now"), 240);
+  assert.equal(readLeadDays("paket 3 hari 2 malam"), undefined);
+  assert.equal(readLeadDays("150 tamu di Uluwatu"), undefined);
+
+  const reply = engineAnswer(ask("Nikahnya 2 bulan lagi, masih keburu?"), "id", today)!;
+  assert.equal(reply.fixed, true);
+  assert.equal(reply.section, "tanggal");
+  for (const paket of packages) {
+    const line = reply.text.split("\n").find((item) => item.includes(`${paket.name.id}:`))!;
+    assert.match(line, 60 >= paket.lead ? /ideal/ : 60 >= paket.fastLead ? /jalur cepat/ : new RegExp(`terlalu mepet, paling cepat H-${paket.fastLead}`), paket.id);
+  }
+  assert.match(engineAnswer(ask("Our wedding is in three weeks, is it too late?"), "en", today)!.text, /Day-of Coordination: still possible/);
+  // Janji temu bukan hari pernikahan.
+  assert.equal(engineAnswer(ask("Minggu depan bisa ketemu?"), "id", today), null);
+});
+
+test("pertanyaan lanjutan soal isi perkiraan dan soal tanggal yang sama dijawab mesin", () => {
+  const covered = engineAnswer(ask("Berapa biaya 100 tamu di Jimbaran paket klasik", "itu udah termasuk makeup sama foto?"), "id", today)!;
+  assert.equal(covered.fixed, true);
+  assert.equal(covered.card?.kind, "budget");
+  assert.match(covered.text, /Foto dan video/);
+  assert.match(covered.text, /Busana dan rias/);
+  assert.match(covered.text, /belum termasuk venue dan vendor/);
+  assert.match(engineAnswer(ask("How much for 100 guests in Jimbaran", "does that include photo and makeup?"), "en", today)!.text, /Photo and video; Attire and makeup/);
+  // Tanpa obrolan soal biaya, pertanyaan yang sama tetap memakai tanya jawab.
+  assert.equal(engineAnswer(ask("Harga paket sudah termasuk venue?"), "id", today)?.card, undefined);
+
+  const open = ["2027-06-26", "2027-07-10", "2027-07-24", "2027-08-07"].find((date) => slotOf(date) === "kosong")!;
+  const again = engineAnswer(ask(`${open} kosong?`, "berarti pasti bisa ya tanggal itu?"), "id", today)!;
+  assert.equal(again.fixed, true);
+  assert.equal(again.card?.kind, "date");
+  if (again.card?.kind !== "date") return;
+  assert.equal(again.card.date, open);
+  assert.match(again.text, /masih kosong/);
+  assert.match(again.text, /sampai tanggalnya dikunci/);
+});
+
+test("jam matahari terbenam untuk tanggal tertentu disebut di kalimatnya", () => {
+  const reply = engineAnswer(ask("Jam berapa sunset di Uluwatu tanggal 17 Juli 2027?"), "id", today)!;
+  assert.equal(reply.fixed, true);
+  assert.match(reply.text, /^Di Tebing Karang Uluwatu pada Sabtu, 17 Juli 2027 matahari terbenam pukul 18\.15 WITA, jadi janji paling pas diucapkan 17\.40\./);
+  assert.match(reply.text, /Hari itu/);
+  assert.match(engineAnswer(ask("What time is sunset in Uluwatu on July 17, 2027?"), "en", today)!.text, /the sun sets at 6:15 PM WITA, so vows work best at 5:40 PM/);
+});
+
 test("pelacak, uang muka, dan pertanyaan soal keaslian punya jawaban tetap", () => {
   const track = engineAnswer(ask("kode saya SJ-2707-014"), "id", today)!;
   assert.equal(track.card?.kind, "track");
@@ -230,7 +305,7 @@ test("angka selain rupiah dibaca tanpa pemisah", () => {
   assert.deepEqual(figuresIn("150 tamu, H-240, pukul 17.40, Rp 68 juta, 5%"), ["150", "240", "1740"]);
 });
 
-const reply = (text: string, section = "") => JSON.stringify({ reply: text, section });
+const reply = (text: string, section = "", onTopic = true) => JSON.stringify({ on_topic: onTopic, reply: text, section });
 
 test("jawaban model: ditolak kalau memuat nominal atau angka yang tidak dikenal", () => {
   const turns = ask("Apa yang membuat kalian berbeda?");
@@ -247,6 +322,29 @@ test("jawaban model: ditolak kalau menjamin, mengaku tahu ketersediaan, atau men
   assert.equal(readModelReply(reply("Rinciannya ada di kartu di bawah."), turns, "id", today), null);
   assert.equal(readModelReply("bukan json", turns, "id", today), null);
   assert.equal(readModelReply(JSON.stringify({ section: "paket" }), turns, "id", today), null);
+});
+
+test("jawaban model: klaim ketersediaan tanggal ditolak, kalimat dari data tetap lolos", () => {
+  const turns = ask("Ceritakan paket Klasik");
+  assert.equal(readModelReply(reply("Tanggal 26 Juni 2027 masih tersedia untuk kalian."), turns, "id", today), null);
+  assert.equal(readModelReply(reply("26 Juni 2027 sudah penuh."), turns, "id", today), null);
+  assert.equal(readModelReply(reply("That date is still available."), turns, "en", today), null);
+  assert.equal(readModelReply(reply("June 26, 2027 is already booked."), turns, "en", today), null);
+  assert.ok(readModelReply(reply(`Paket Klasik: ${packageById("klasik").tagline.id}`), turns, "id", today));
+  assert.ok(readModelReply(reply("Jalur cepat masih bisa selama tanggal dan venuenya kosong."), turns, "id", today));
+});
+
+test("jawaban model: permintaan di luar topik diarahkan kembali, sapaan tidak", () => {
+  const poem = ask("Buatkan puisi tentang kucing dong");
+  assert.equal(isUnknown(poem, "id", today), true);
+  assert.deepEqual(readModelReply(reply("Kucing kecil melangkah lembut.", "", false), poem, "id", today), outsideAnswer("id"));
+  assert.match(outsideAnswer("en").text, /outside what I can help with/);
+  // Model menilai di luar topik, tetapi mesin mengenali pesannya: jawaban model tetap dipakai.
+  const hello = ask("Halo");
+  assert.equal(isUnknown(hello, "id", today), false);
+  assert.equal(readModelReply(reply("Halo! Ada yang bisa kami bantu?", "", false), hello, "id", today)!.text, "Halo! Ada yang bisa kami bantu?");
+  // Baris baru yang ditulis model sebagai dua karakter dirapikan.
+  assert.equal(readModelReply(reply("Baris satu.\\nBaris dua."), hello, "id", today)!.text, "Baris satu.\nBaris dua.");
 });
 
 test("jawaban model: jawaban tetap dari mesin tidak pernah ditimpa", () => {

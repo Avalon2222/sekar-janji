@@ -2,18 +2,18 @@ import { faqs, promises } from "../../data/content.ts";
 import { feeSchedule, packageById, packageForGuests, packages } from "../../data/packages.ts";
 import type { PackageId } from "../../data/packages.ts";
 import { fullAddress, site } from "../../data/site.ts";
-import { kindNames, venueById, venues } from "../../data/venues.ts";
+import { kindNames, regionNames, venueById, venues } from "../../data/venues.ts";
 import type { VenueId } from "../../data/venues.ts";
 import { MAX_GUESTS, MIN_GUESTS, defaultBudget, estimate, lineNames, styleNames, styleWithin, styles, venuesFor } from "../budget.ts";
 import type { BudgetInput, Style } from "../budget.ts";
-import { checkDate, daysBetween, todayIso } from "../dates.ts";
+import { checkDate, daysBetween, leadOf, todayIso } from "../dates.ts";
 import type { DateCheck } from "../dates.ts";
 import { clockText, dateText, monthNames, rupiah } from "../format.ts";
 import { steps } from "../plan.ts";
 import { afternoonPlan, sunTimes } from "../sun.ts";
 import { findWedding, progressOf, weddings } from "../tracker.ts";
 import type { Lang, Text } from "../types.ts";
-import { readBudget, readCode, readDate, readExtras, readGuests, readKind, readMonth, readPackage, readStyle, readVenue, readWeekend } from "./read.ts";
+import { readBudget, readCode, readDate, readExtras, readGuests, readKind, readLeadDays, readMonth, readPackage, readStyle, readVenue, readWeekend } from "./read.ts";
 
 export type Turn = { role: "user" | "assistant"; text: string };
 export type Section = "paket" | "venue" | "budget" | "tanggal" | "rencana" | "cerita" | "proses" | "lacak" | "tanya" | "konsultasi";
@@ -40,6 +40,15 @@ const asksCompare = /\bbeda(nya)?\b|perbedaan|banding|compare|comparison|differe
 const asksVenue = /venue|tempat|lokasi (nikah|acara|pernikahan)|di ?mana (bisa|enak|bagus)|where (can|should|to)|rekomendasi|recommend|saran|suggest/i;
 const asksSun = /sunset|matahari (terbenam|tenggelam|turun)|golden hour|senja|jam (akad|janji|pemberkatan)|what time|jam berapa/i;
 const asksTrack = /lacak|pelacak|track|kode (saya|persiapan|pelacak)|progress|progres|sejauh (apa|mana)/i;
+/** Minta disarankan venue, walaupun sambil menyebut nama tempat: "300 tamu di Jogja, venue apa yang cocok?" */
+const asksWhichVenue = /(venue|tempat) (apa|mana)|(apa|mana) (venue|tempat)|rekomendasi|recommend|saran|suggest|(which|what) venues?|venue.*cocok|cocok.*venue|pilihan venue|venue options/i;
+/** Menunjuk tanggal yang sudah disebut di pesan sebelumnya. */
+const asksSameDate = /tanggal (itu|tersebut|tadi|segitu)|tanggalnya|hari itu|that (date|day)|the date/i;
+/** Jarak waktu yang disebut memang soal hari pernikahan, bukan soal janji temu. */
+const aboutTheDay = /nikah|resepsi|akad|pemberkatan|acara|hari[- ]?h|wedding|married|ceremony|keburu|sempat|cukup|mepet|terlalu (cepat|dekat)|enough time|too (late|soon|close)|masih bisa|still possible|persiapan|prepar/i;
+const aboutMeeting = /ketemu|bertemu|konsultasi|janji temu|meet|consult|appointment|survei|survey/i;
+/** Menanyakan apa saja yang sudah masuk ke perkiraan total. */
+const asksCovered = /termasuk|include|sudah sama|udah sama|all[- ]in|\bcover/i;
 
 const statusText: Record<DateCheck["status"], Text> = {
   kosong: { id: "Masih kosong", en: "Still open" },
@@ -249,21 +258,38 @@ export function engineAnswer(turns: Turn[], lang: Lang, today: string = todayIso
   const guestsNow = readGuests(text);
   const budget = readBudget(text);
 
-  if (dateNow && !budget) {
+  const sameDate = !dateNow && plan.date && asksSameDate.test(s) && !asksCost.test(s) ? plan.date : undefined;
+  const dateAsked = dateNow ?? sameDate;
+  if (dateAsked && !budget) {
+    const dateNow = dateAsked;
     const venue = plan.venue ?? defaultBudget.venue;
     const paket = plan.paket ?? (plan.guests ? packageForGuests(plan.guests) : "klasik");
     const check = checkDate(dateNow, venue, paket, today);
     const card = dateCard(dateNow, venue, paket, lang, today);
     const place = venueById(venue).name[lang];
     const parts: string[] = [];
+    const sunAsked = check.status !== "lewat" && asksSun.test(s) && /sunset|matahari|golden|senja/.test(s);
+    if (sunAsked) {
+      const spot = venueById(venue);
+      const sun = sunTimes(dateNow, spot.lat, spot.lon, spot.utc);
+      const vows = afternoonPlan(sun).vows;
+      parts.push(
+        id
+          ? `Di ${place} pada ${dateText(dateNow, lang, true)} matahari terbenam pukul ${clockText(sun.sunset, lang)} ${spot.zone}, jadi janji paling pas diucapkan ${clockText(vows, lang)}.`
+          : `At ${place} on ${dateText(dateNow, lang, true)} the sun sets at ${clockText(sun.sunset, lang)} ${spot.zone}, so vows work best at ${clockText(vows, lang)}.`,
+      );
+    }
     if (check.status === "lewat") parts.push(id ? "Tanggal itu sudah lewat. Sebutkan tanggal lain, atau pilih langsung di bagian Cek tanggal." : "That date has passed. Name another one, or pick it in the date checker.");
     else if (check.status === "jauh") parts.push(id ? "Kalender kami baru dibuka sampai dua tahun ke depan. Tanggal itu bisa dititipkan lewat formulir konsultasi." : "Our calendar is open two years ahead. You can leave that date with us through the consultation form.");
     else {
+      // Kalau tanggalnya baru saja disebut di kalimat matahari terbenam, cukup "hari itu".
+      const day = dateText(dateNow, lang, true);
+      const on = sunAsked ? (id ? "Hari itu" : "That day") : id ? `Pada ${day}` : `On ${day}`;
       parts.push(
         {
-          kosong: id ? `${dateText(dateNow, lang, true)} masih kosong untuk kedua tim kami.` : `${dateText(dateNow, lang, true)} is still open for both of our teams.`,
-          terbatas: id ? `Pada ${dateText(dateNow, lang, true)} satu dari dua tim kami sudah terisi, jadi tinggal satu.` : `On ${dateText(dateNow, lang, true)} one of our two teams is taken, so one is left.`,
-          penuh: id ? `Pada ${dateText(dateNow, lang, true)} kedua tim kami sudah terisi. Tanggal kosong terdekat ada di kartu.` : `On ${dateText(dateNow, lang, true)} both of our teams are taken. The nearest open dates are on the card.`,
+          kosong: id ? `${sunAsked ? "Hari itu" : day} masih kosong untuk kedua tim kami.` : `${sunAsked ? "That day" : day} is still open for both of our teams.`,
+          terbatas: id ? `${on} satu dari dua tim kami sudah terisi, jadi tinggal satu.` : `${on} one of our two teams is taken, so one is left.`,
+          penuh: id ? `${on} kedua tim kami sudah terisi. Tanggal kosong terdekat ada di kartu.` : `${on} both of our teams are taken. The nearest open dates are on the card.`,
         }[check.status],
       );
       if (check.lead === "mepet") {
@@ -277,7 +303,33 @@ export function engineAnswer(turns: Turn[], lang: Lang, today: string = todayIso
       if (check.season === "hujan") parts.push(id ? `Bulan itu musim hujan di ${place}, jadi rencana hujan disiapkan sejak awal.` : `That month is rainy season at ${place}, so the rain plan is prepared from the start.`);
     }
     if (!plan.venue && check.status !== "lewat") parts.push(id ? `Musim dan jam matahari dihitung untuk ${place}.` : `Season and sun times are worked out for ${place}.`);
+    if (sameDate && (check.status === "kosong" || check.status === "terbatas")) {
+      parts.push(id ? "Kalender masih bisa berubah sampai tanggalnya dikunci, jadi langkah berikutnya isi formulir konsultasi." : "The calendar can still change until the date is locked, so the next step is the consultation form.");
+    }
     return { fixed: true, section: "tanggal", card, text: parts.join(" ") };
+  }
+
+  const leadDays = readLeadDays(text);
+  if (leadDays !== undefined && aboutTheDay.test(s) && !aboutMeeting.test(s) && !budget && !asksCost.test(s) && !asksVenue.test(s)) {
+    const leadText = { ideal: id ? "waktunya ideal" : "ideal lead time", cepat: id ? "masih bisa lewat jalur cepat" : "still possible on the fast track", mepet: id ? "terlalu mepet" : "too close" };
+    const lines = packages.map((item) => {
+      const lead = leadOf(leadDays, item.id);
+      return `• ${item.name[lang]}: ${leadText[lead]}${lead === "mepet" ? (id ? `, paling cepat H-${item.fastLead}` : `, ${item.fastLead} days out at the earliest`) : ""}`;
+    });
+    const open = packages.some((item) => leadOf(leadDays, item.id) !== "mepet");
+    return {
+      fixed: true,
+      section: "tanggal",
+      text: `${id ? `Dengan jarak sekitar ${leadDays} hari ke hari-H:` : `With about ${leadDays} days to go:`}\n${lines.join("\n")}\n${
+        open
+          ? id
+            ? "Sebutkan tanggalnya supaya saya cek kalender dan jam matahari terbenamnya."
+            : "Give me the date and I will check the calendar and the sunset time."
+          : id
+            ? "Untuk jarak sesingkat itu, ceritakan keadaannya lewat formulir konsultasi supaya perencana kami menjawab langsung."
+            : "For a lead that short, tell us the situation through the consultation form and a planner will reply."
+      }`,
+    };
   }
 
   if (asksSun.test(s) && /sunset|matahari|golden|senja/.test(s)) {
@@ -361,6 +413,49 @@ export function engineAnswer(turns: Turn[], lang: Lang, today: string = todayIso
   }
 
   const kind = readKind(text);
+  if (venueNow && asksWhichVenue.test(s) && !asksCost.test(s) && !/paket|package/.test(s)) {
+    const guests = guestsNow ?? plan.guests;
+    const named = venueById(venueNow);
+    const region = regionNames[named.region][lang];
+    const fits = venues.filter((venue) => !guests || venue.capacity >= guests).sort((a, b) => a.capacity - b.capacity);
+    const nearby = fits.filter((venue) => venue.region === named.region && venue.id !== named.id);
+    const namedFits = fits.some((venue) => venue.id === named.id);
+    const list = namedFits ? [named, ...nearby] : nearby.length ? nearby : fits;
+    const names = (items: typeof list) => items.map((venue) => venue.name[lang]).join(", ");
+    if (!list.length) {
+      return { fixed: true, section: "venue", text: id ? `Belum ada venue kurasi kami yang muat ${guests} tamu. Yang terbesar adalah Rumah Kaca Jakarta, sampai ${venueById("jakarta").capacity} tamu.` : `None of our curated venues holds ${guests} guests. The largest is Jakarta Glasshouse, up to ${venueById("jakarta").capacity} guests.` };
+    }
+    const opening = namedFits
+      ? guests
+        ? id
+          ? `Untuk ${guests} tamu, ${named.name.id} di ${named.place.id} muat sampai ${named.capacity} tamu.`
+          : `For ${guests} guests, ${named.name.en} in ${named.place.en} holds up to ${named.capacity}.`
+        : id
+          ? `Di sana kami punya ${named.name.id} (${named.place.id}), muat sampai ${named.capacity} tamu.`
+          : `There we have ${named.name.en} (${named.place.en}), which holds up to ${named.capacity} guests.`
+      : id
+        ? `${named.name.id} muat sampai ${named.capacity} tamu, jadi belum cukup untuk ${guests} tamu.`
+        : `${named.name.en} holds up to ${named.capacity} guests, so it is too small for ${guests}.`;
+    const more = namedFits
+      ? nearby.length
+        ? id
+          ? ` Di ${region} ada juga ${names(nearby)}.`
+          : ` Also in ${region}: ${names(nearby)}.`
+        : ""
+      : nearby.length
+        ? id
+          ? ` Di ${region}, yang muat: ${names(nearby)}.`
+          : ` In ${region}, these fit: ${names(nearby)}.`
+        : id
+          ? ` Di ${region} belum ada venue kurasi kami yang muat. Di luar itu: ${names(fits)}.`
+          : ` None of our curated venues in ${region} fits. Elsewhere: ${names(fits)}.`;
+    return {
+      fixed: true,
+      section: "venue",
+      card: { kind: "venues", title: [list.every((venue) => venue.region === named.region) ? region : "", guests ? (id ? `muat ${guests} tamu` : `fits ${guests} guests`) : ""].filter(Boolean).join(" · "), headline: id ? `${list.length} venue` : `${list.length} ${list.length === 1 ? "venue" : "venues"}`, lines: list.map((venue) => venueLine(venue.id, lang)), venue: list[0]!.id },
+      text: `${opening}${more}${guests ? "" : id ? " Sebutkan jumlah tamu supaya saya saring yang muat." : " Tell me the guest count and I will narrow them down."}`,
+    };
+  }
   if (asksVenue.test(s) && !venueNow && !asksCost.test(s) && !/paket|package/.test(s)) {
     const guests = guestsNow ?? plan.guests;
     let list = venues.filter((venue) => !guests || venue.capacity >= guests);
@@ -392,6 +487,20 @@ export function engineAnswer(turns: Turn[], lang: Lang, today: string = todayIso
   const costThread = earlier.some((turn) => asksCost.test(turn.text.toLowerCase()) || readBudget(turn.text) !== undefined);
   const followUp = costThread && (sizing || Boolean(venueNow) || Boolean(packageNow)) && text.length < 60 && !asksCompare.test(s);
   const wantsTotal = (asksCost.test(s) && (sizing || Boolean(venueNow) || plan.guests !== undefined)) || followUp;
+  if (costThread && asksCovered.test(s) && !packageNow) {
+    const { input } = budgetFromPlan(plan, lang);
+    const covered = estimate(input)
+      .lines.filter((line) => line.id !== "tambahan")
+      .map((line) => lineNames[line.id][lang]);
+    return {
+      fixed: true,
+      section: "budget",
+      card: budgetCard(input, lang),
+      text: id
+        ? `Perkiraan total tadi sudah memuat: ${covered.join("; ")}. Biaya jasa paket sendiri belum termasuk venue dan vendor. Angka tiap barisnya ada di kalkulator budget.`
+        : `The estimate already covers: ${covered.join("; ")}. The package fee on its own does not include venue or vendors. Each line is in the budget calculator.`,
+    };
+  }
   if (wantsTotal && !asksCompare.test(s) && !asksTrack.test(s) && !/termasuk|include/.test(s)) {
     const { input, notes } = budgetFromPlan(plan, lang);
     const venue = venueById(input.venue);
@@ -503,11 +612,26 @@ export function topicAnswer(text: string, lang: Lang): Answer {
   }
   if (/terima kasih|makasih|thanks|thank you|thx/i.test(s)) return { text: id ? "Sama-sama. Kalau sudah siap bercerita, formulir konsultasi ada di bagian bawah halaman." : "You are welcome. When you are ready to tell us the story, the consultation form is at the bottom of the page." };
 
+  return { section: "konsultasi", text: fallbackText(lang) };
+}
+
+const fallbackText = (lang: Lang): string =>
+  lang === "id"
+    ? "Saya belum punya jawabannya. Coba tanyakan perkiraan biaya untuk jumlah tamu tertentu, cek sebuah tanggal, venue yang muat, atau beda tiap paket. Untuk hal lain, tulis di catatan formulir konsultasi supaya dijawab perencana kami."
+    : "I do not have an answer for that yet. Try asking for an estimate for a guest count, checking a date, venues that fit, or how the packages differ. For anything else, add it to the notes of the consultation form and a planner will reply.";
+
+/** Benar kalau mesin tidak mengenali pesannya sama sekali. */
+export function isUnknown(turns: Turn[], lang: Lang, today: string = todayIso()): boolean {
+  return localAnswer(turns, lang, today).text === fallbackText(lang);
+}
+
+/** Untuk permintaan di luar urusan pernikahan: puisi, kode program, tugas sekolah. */
+export function outsideAnswer(lang: Lang): Answer {
   return {
-    section: "konsultasi",
-    text: id
-      ? "Saya belum punya jawabannya. Coba tanyakan perkiraan biaya untuk jumlah tamu tertentu, cek sebuah tanggal, venue yang muat, atau beda tiap paket. Untuk hal lain, tulis di catatan formulir konsultasi supaya dijawab perencana kami."
-      : "I do not have an answer for that yet. Try asking for an estimate for a guest count, checking a date, venues that fit, or how the packages differ. For anything else, add it to the notes of the consultation form and a planner will reply.",
+    text:
+      lang === "id"
+        ? `Itu di luar yang bisa saya bantu di sini. Saya ${site.assistant}, dan saya bisa memperkirakan biaya pernikahan, mengecek tanggal, menyarankan venue, atau menjelaskan paket.`
+        : `That is outside what I can help with here. I am ${site.assistant}, and I can estimate a wedding budget, check a date, suggest venues, or explain the packages.`,
   };
 }
 

@@ -173,6 +173,42 @@ export function readDate(text: string, today: string): string | undefined {
   return undefined;
 }
 
+const countWords: Record<string, number> = { se: 1, satu: 1, a: 1, an: 1, one: 1, dua: 2, two: 2, tiga: 3, three: 3, empat: 4, four: 4, lima: 5, five: 5, enam: 6, six: 6, tujuh: 7, seven: 7, delapan: 8, eight: 8, sembilan: 9, nine: 9, sepuluh: 10, ten: 10, sebelas: 11, eleven: 11, "dua belas": 12, twelve: 12 };
+const countWord = `(\\d{1,3}|${Object.keys(countWords)
+  .filter((word) => word !== "se")
+  .sort((a, b) => b.length - a.length)
+  .join("|")})`;
+const unitDays: [RegExp, number][] = [
+  [/^(hari|days?)$/, 1],
+  [/^(minggu|pekan|weeks?)$/, 7],
+  [/^(bulan|months?)$/, 30],
+  [/^(tahun|years?)$/, 365],
+];
+const unitWord = "(hari|minggu|pekan|bulan|tahun|days?|weeks?|months?|years?)";
+const leadPatterns = [
+  new RegExp(`\\b${countWord}\\s*${unitWord}\\s+(?:lagi|ke depan|dari sekarang|mendatang|from now|away|left|to go)\\b`),
+  new RegExp(`\\b(se)${unitWord}\\s+(?:lagi|ke depan|dari sekarang|mendatang)\\b`),
+  new RegExp(`\\bin\\s+(?:about\\s+|around\\s+)?${countWord}\\s+${unitWord}\\b`),
+];
+
+/**
+ * Jarak ke hari pernikahan yang disebut tanpa tanggal: "2 bulan lagi", "sebulan lagi",
+ * "tahun depan", "in six weeks". Hasilnya dalam hari, dengan sebulan dihitung 30 hari.
+ */
+export function readLeadDays(text: string): number | undefined {
+  const s = text.toLowerCase();
+  for (const pattern of leadPatterns) {
+    const match = s.match(pattern);
+    if (!match) continue;
+    const count = /^\d+$/.test(match[1]!) ? Number(match[1]) : countWords[match[1]!]!;
+    const days = count * unitDays.find(([unit]) => unit.test(match[2]!))![1];
+    return days >= 1 && days <= 1500 ? days : undefined;
+  }
+  const next = s.match(/\b(minggu|pekan|bulan|tahun) depan\b|\bnext (week|month|year)\b/);
+  if (next) return unitDays.find(([unit]) => unit.test(next[1] ?? next[2]!))![1];
+  return undefined;
+}
+
 /** Kode pelacak yang disebut: SJ-2707-014, sj2707014, "SJ 2707 014". */
 export function readCode(text: string): string | undefined {
   const match = text.match(/\bsj[\s-]?\d{4}[\s-]?\d{3}\b/i);

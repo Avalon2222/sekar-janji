@@ -1,6 +1,6 @@
 import { todayIso } from "../dates.ts";
 import type { Lang } from "../types.ts";
-import { cardText, engineAnswer, localAnswer, sections, topicAnswer } from "./engine.ts";
+import { cardText, engineAnswer, isUnknown, localAnswer, outsideAnswer, sections, topicAnswer } from "./engine.ts";
 import type { Answer, Turn } from "./engine.ts";
 import { facts, systemPrompt } from "./knowledge.ts";
 import { amountsIn } from "./read.ts";
@@ -20,8 +20,9 @@ const PER_CALL_MS = 11_000;
 const replySchema = {
   type: "object",
   additionalProperties: false,
-  required: ["reply", "section"],
+  required: ["on_topic", "reply", "section"],
   properties: {
+    on_topic: { type: "boolean" },
     reply: { type: "string" },
     section: { type: "string", enum: ["", ...sections] },
   },
@@ -33,6 +34,7 @@ const near = (a: number, b: number) => Math.abs(a - b) <= Math.max(a, b) * 0.011
 function tidy(raw: string, lang: Lang): string {
   return raw
     .replace(/<think>[\s\S]*?<\/think>/g, "")
+    .replace(/\\n/g, "\n")
     .replace(/\*\*|^#+\s*/gm, "")
     .replace(/[\u2010\u2011]/g, "-")
     .replace(/(\d)[ \u00a0\u202f](?=\d{3}\b)/g, lang === "id" ? "$1." : "$1,")
@@ -54,14 +56,22 @@ const promisesCard = /kartu|rincian (di bawah|berikut)|card|breakdown below/i;
 const explainsTotal = /termasuk|include|all[- ]in|sudah semua/i;
 const guarantees = /pasti (tersedia|kosong|cerah|bisa|dapat|aman)|dijamin|guarantee|definitely (available|free|sunny)|(tidak|tak|nggak) akan hujan|won't rain|100%/i;
 /** Ketersediaan tanggal hanya diketahui mesin. */
-const claimsDate = /tanggal (itu|tersebut|kalian|anda) (masih |sudah )?(kosong|tersedia|penuh|bisa)|(date|day) is (still )?(available|open|free|taken|booked)/i;
+const monthName = "(jan|feb|peb|mar|apr|mei|may|jun|jul|agu|agt|aug|sep|okt|oct|nov|nop|des|dec)[a-z]*";
+const claimsDate = new RegExp(
+  [
+    "tanggal (itu|tersebut|kalian|anda) (masih |sudah )?(kosong|tersedia|penuh|bisa)",
+    `(tanggal|\\d{1,2} ${monthName})[^.!?\\n]{0,40}\\b(masih|sudah|udah|belum|tidak|nggak)\\s+(kosong|tersedia|penuh|terisi)`,
+    `(\\bdate\\b|that day|${monthName} \\d{1,2}|\\d{1,2} ${monthName})[^.!?\\n]{0,40}\\b(is|are|remains|still|already)\\s+(still |already |currently |fully )?(available|open|free|taken|booked)`,
+  ].join("|"),
+  "i",
+);
 
 /**
  * Memeriksa keluaran model. Null berarti jawabannya tidak layak tampil.
  * Kartu dan semua hitungan selalu berasal dari mesin; model hanya menulis kalimatnya.
  */
 export function readModelReply(content: string, turns: Turn[], lang: Lang, today: string = todayIso()): Answer | null {
-  let parsed: { reply?: unknown; section?: unknown };
+  let parsed: { on_topic?: unknown; reply?: unknown; section?: unknown };
   try {
     parsed = JSON.parse(content);
   } catch {
@@ -73,6 +83,8 @@ export function readModelReply(content: string, turns: Turn[], lang: Lang, today
 
   const engine = engineAnswer(turns, lang, today);
   if (engine?.fixed) return engine;
+  // Dua kunci: model menilai pesannya di luar topik, dan mesin sendiri tidak mengenalinya.
+  if (parsed.on_topic === false && isUnknown(turns, lang, today)) return outsideAnswer(lang);
   const card = engine?.card;
   if (!card && promisesCard.test(text)) return null;
   if (guarantees.test(text) || claimsDate.test(text)) return null;

@@ -66,7 +66,7 @@ Semua angka di jawaban asisten dihitung mesin yang sama dengan yang dipakai hala
 
 1. Mesin aturan (`src/lib/chat/engine.ts`) membaca pesan, mengingat pilihan dari obrolan sebelumnya, lalu menyusun jawaban lengkap dengan kartunya.
 2. Kalau `GROQ_API_KEY` tersedia, model bahasa menulis kalimat pengantarnya supaya lebih luwes. Kartu dan hitungan tidak pernah datang dari model.
-3. Balasan model diperiksa (`src/lib/chat/model.ts`). Balasan yang memuat nominal atau angka di luar data, jaminan seperti "pasti cerah", atau klaim soal ketersediaan tanggal ditolak, dan kalimat dari mesin yang dipakai.
+3. Balasan model diperiksa (`src/lib/chat/model.ts`). Balasan yang memuat nominal atau angka di luar data, jaminan seperti "pasti cerah", atau klaim soal ketersediaan tanggal ditolak, dan kalimat dari mesin yang dipakai. Permintaan di luar urusan pernikahan, misalnya puisi atau kode program, diarahkan kembali dengan sopan.
 
 Tanpa kunci API asisten tetap bekerja penuh. Pertanyaan "ini wedding organizer sungguhan?" selalu dijawab jujur: proyek konsep. Situs ini juga tidak menerima pembayaran.
 
@@ -154,7 +154,7 @@ What is inside:
 - **Sunset times** computed from the venue's coordinates for the chosen date, turned into an afternoon schedule with vows 35 minutes before sunset.
 - **Planning timeline** of thirteen steps counted back from the day, with a saved checklist and an `.ics` export.
 - **Invitation preview**, a **progress tracker** by code (try `SJ-2707-014`), a **stories gallery**, and a **consultation form** that produces a booking code, a ready-made WhatsApp message, and a calendar file.
-- **"Sekar", an assistant that calculates.** A rule engine reads the message and builds the answer with cards. With a `GROQ_API_KEY`, a language model only writes the opening sentence, and any reply containing amounts or figures outside the data, guarantees, or claims about date availability is rejected.
+- **"Sekar", an assistant that calculates.** A rule engine reads the message and builds the answer with cards. With a `GROQ_API_KEY`, a language model only writes the opening sentence, and any reply containing amounts or figures outside the data, guarantees, or claims about date availability is rejected. Requests that have nothing to do with weddings are politely turned back.
 - **Bilingual** (Indonesian and English), no trackers, self-hosted fonts.
 
 Run it with `npm install` and `npm run dev` (Node.js 22+). Tests: `npm test`.
