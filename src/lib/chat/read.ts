@@ -17,13 +17,23 @@ export function readGuests(text: string): number | undefined {
   return value >= 10 && value <= 5000 ? value : undefined;
 }
 
+/** Urutannya menentukan paket mana yang dipilih kalau lebih dari satu disebut. */
+const packageWords: [PackageId, RegExp][] = [
+  ["destinasi", /destinasi|destination/],
+  ["intim", /\bintim\b|intimate|kecil-?kecilan|small wedding/],
+  ["harih", /pendamping hari|paket hari[- ]?h|koordinasi hari[- ]?h|hari[- ]?h (saja|aja|doang)|day[- ]of|on-the-day|coordinat(or|ion) only/],
+  ["klasik", /klasik|classic|full planning|perencanaan penuh|paket lengkap/],
+];
+
 export function readPackage(text: string): PackageId | undefined {
   const s = text.toLowerCase();
-  if (/destinasi|destination/.test(s)) return "destinasi";
-  if (/\bintim\b|intimate|kecil-?kecilan|small wedding/.test(s)) return "intim";
-  if (/pendamping hari|paket hari[- ]?h|koordinasi hari[- ]?h|hari[- ]?h (saja|aja|doang)|day[- ]of|on-the-day|coordinat(or|ion) only/.test(s)) return "harih";
-  if (/klasik|classic|full planning|perencanaan penuh|paket lengkap/.test(s)) return "klasik";
-  return readPackageByPlace(s);
+  return packageWords.find(([, pattern]) => pattern.test(s))?.[0] ?? readPackageByPlace(s);
+}
+
+/** Semua paket yang disebut namanya, dalam urutan halaman: untuk "bedanya Klasik dan Destinasi". */
+export function readPackages(text: string): PackageId[] {
+  const s = text.toLowerCase();
+  return packageOrder.filter((id) => packageWords.some(([key, pattern]) => key === id && pattern.test(s)));
 }
 
 const packageOrder = packages.map((item) => item.id);

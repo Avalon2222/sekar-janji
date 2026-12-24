@@ -1,5 +1,5 @@
 import { faqs, promises } from "../../data/content.ts";
-import { feeSchedule, packageById, packageForGuests, packages } from "../../data/packages.ts";
+import { compareRows, feeSchedule, packageById, packageForGuests, packages } from "../../data/packages.ts";
 import type { PackageId } from "../../data/packages.ts";
 import { fullAddress, site } from "../../data/site.ts";
 import { kindNames, regionNames, venueById, venues } from "../../data/venues.ts";
@@ -13,7 +13,7 @@ import { steps } from "../plan.ts";
 import { afternoonPlan, sunTimes } from "../sun.ts";
 import { findWedding, progressOf, weddings } from "../tracker.ts";
 import type { Lang, Text } from "../types.ts";
-import { readBudget, readCode, readDate, readExtras, readGuests, readKind, readLeadDays, readMonth, readPackage, readStyle, readVenue, readWeekend } from "./read.ts";
+import { readBudget, readCode, readDate, readExtras, readGuests, readKind, readLeadDays, readMonth, readPackage, readPackages, readStyle, readVenue, readWeekend } from "./read.ts";
 
 export type Turn = { role: "user" | "assistant"; text: string };
 export type Section = "paket" | "venue" | "budget" | "tanggal" | "rencana" | "cerita" | "proses" | "lacak" | "tanya" | "konsultasi";
@@ -189,6 +189,23 @@ function packageSummary(id: PackageId, lang: Lang, full = false): string {
 
 function packageLine(item: ReturnType<typeof packageById>, lang: Lang): string {
   return `${item.name[lang]}: ${item.tagline[lang]} ${item.forWhom[lang]} ${lang === "id" ? `Biaya jasa ${rupiah(item.fee, lang)}, ${item.meetings} kali pertemuan, ${item.crew} kru di hari-H. Biaya ini di luar venue dan vendor.` : `The service fee is ${rupiah(item.fee, lang)}, with ${item.meetings} meetings and a crew of ${item.crew} on the day. Venue and vendors are separate.`}`;
+}
+
+/** Dua paket berdampingan, dengan baris tabel perbandingan yang hanya dimiliki salah satunya. */
+function comparePackages(a: PackageId, b: PackageId, lang: Lang): string {
+  const id = lang === "id";
+  const starts = compareRows[0]!.values;
+  const line = (key: PackageId) => {
+    const item = packageById(key);
+    const start = (starts[key] as Text)[lang];
+    return `• ${item.name[lang]}: ${rupiah(item.fee, lang)}, ${id ? `sampai ${item.maxGuests} tamu, ${item.meetings} pertemuan, ${item.crew} kru, mulai ${start}` : `up to ${item.maxGuests} guests, ${item.meetings} meetings, a crew of ${item.crew}, starting ${start}`}. ${item.forWhom[lang]}`;
+  };
+  const only = (key: PackageId, other: PackageId) => compareRows.filter((row) => row.values[key] === true && row.values[other] === false).map((row) => row.label[lang]);
+  const extra = [a, b]
+    .map((key) => ({ key, rows: only(key, key === a ? b : a) }))
+    .filter((item) => item.rows.length)
+    .map((item) => `${id ? "Hanya di" : "Only in"} ${packageById(item.key).name[lang]}: ${item.rows.join("; ")}.`);
+  return [line(a), line(b), ...extra, id ? "Tabel di bagian Paket membandingkannya baris demi baris." : "The table in the packages section compares them row by row."].join("\n");
 }
 
 function venueSummary(id: VenueId, lang: Lang): string {
@@ -526,6 +543,9 @@ export function engineAnswer(turns: Turn[], lang: Lang, today: string = todayIso
       text: `${id ? "Biaya jasa kami per paket:" : "Our service fee per package:"}\n${packageList(lang)}\n${id ? "Itu di luar venue dan vendor. Sebutkan jumlah tamu dan venuenya, nanti saya hitung perkiraan totalnya." : "Venue and vendors are separate. Tell me the guest count and the venue and I will estimate the total."}`,
     };
   }
+
+  const pair = readPackages(text);
+  if (pair.length === 2 && asksCompare.test(s) && !asksPrice(s)) return { fixed: true, section: "paket", text: comparePackages(pair[0]!, pair[1]!, lang) };
 
   // Sapaan dan ucapan terima kasih yang berdiri sendiri tidak perlu ditulis ulang.
   if (s.trim().length <= 28 && (greets.test(s.trim()) || thanks.test(s))) return { fixed: true, ...topicAnswer(text, lang) };

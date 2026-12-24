@@ -10,7 +10,7 @@ import { cardText, engineAnswer, guestsWithin, isUnknown, localAnswer, outsideAn
 import type { Turn } from "../src/lib/chat/engine.ts";
 import { facts, systemPrompt } from "../src/lib/chat/knowledge.ts";
 import { figuresIn, readModelReply } from "../src/lib/chat/model.ts";
-import { amountsIn, readBudget, readCode, readDate, readExtras, readGuests, readKind, readLeadDays, readMonth, readPackage, readStyle, readVenue, readWeekend } from "../src/lib/chat/read.ts";
+import { amountsIn, readBudget, readCode, readDate, readExtras, readGuests, readKind, readLeadDays, readMonth, readPackage, readPackages, readStyle, readVenue, readWeekend } from "../src/lib/chat/read.ts";
 
 const today = "2026-12-24";
 const ask = (...texts: string[]): Turn[] => texts.map((text) => ({ role: "user" as const, text }));
@@ -368,6 +368,27 @@ test("pertanyaan soal apa yang membedakan kami dijawab dari cara kerja, bukan da
   }
   assert.equal(topicAnswer("Apa bedanya paket Intim dan Klasik?", "id").section, "paket");
   assert.match(topicAnswer("Kelebihan paket Klasik apa?", "id").text, /^Klasik:/);
+});
+
+test("membandingkan dua paket yang disebut memakai angka dan tabel dari data", () => {
+  assert.deepEqual(readPackages("bedanya paket klasik sama destinasi apa"), ["klasik", "destinasi"]);
+  assert.deepEqual(readPackages("Intimate vs day-of coordination"), ["harih", "intim"]);
+  assert.deepEqual(readPackages("paket apa saja"), []);
+  const reply = engineAnswer(ask("Bedanya paket Klasik sama Destinasi apa?"), "id", today)!;
+  assert.equal(reply.fixed, true);
+  assert.equal(reply.section, "paket");
+  for (const key of ["klasik", "destinasi"] as const) {
+    const paket = packageById(key);
+    const line = reply.text.split("\n").find((item) => item.startsWith(`• ${paket.name.id}:`))!;
+    assert.ok(line.includes(rupiah(paket.fee, "id")), key);
+    assert.ok(line.includes(`sampai ${paket.maxGuests} tamu`), key);
+    assert.ok(line.includes(paket.forWhom.id), key);
+  }
+  assert.match(reply.text, /Hanya di Destinasi: Meja bantuan tamu luar kota\./);
+  assert.doesNotMatch(reply.text, /Hanya di Klasik/);
+  assert.match(engineAnswer(ask("What is the difference between Intimate and Classic?"), "en", today)!.text, /Only in Classic: Digital invitations and RSVP\./);
+  // Tanpa dua nama paket, perbandingan umum tetap dari jawaban topik.
+  assert.equal(engineAnswer(ask("Paket mana yang cocok untuk kami?"), "id", today), null);
 });
 
 test("sapaan dan ucapan terima kasih yang berdiri sendiri dijawab mesin", () => {
