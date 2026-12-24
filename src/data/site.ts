@@ -11,7 +11,7 @@ export const site = {
   since: 2014,
   /** false = situs masih berupa demo: muncul keterangan proyek konsep dan mesin pencari tidak mengindeks. */
   official: false,
-  studio: { name: "ADFA STONES", url: "https://adfa-stones.vercel.app/?ref=sekar-janji" },
+  studio: { name: "ADFA STONES", url: "https://adfastones.com/?ref=sekar-janji" },
   /** Nama rumah studio tempat konsultasi berlangsung. */
   house: "Rumah Sekar",
   address: {
