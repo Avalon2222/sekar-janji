@@ -4,7 +4,7 @@
 
 **Demo:** https://sekar-janji.vercel.app
 
-> **Proyek konsep** rancangan [ADFA STONES](https://adfa-stones.vercel.app/?ref=sekar-janji). Sekar Janji adalah nama contoh. Studio, harga, venue, ketersediaan tanggal, ulasan, dan kode pelacak di dalamnya adalah data contoh untuk memperlihatkan cara kerja situsnya.
+> **Proyek konsep** rancangan [ADFA STONES](https://adfastones.com/?ref=sekar-janji). Sekar Janji adalah nama contoh. Studio, harga, venue, ketersediaan tanggal, ulasan, dan kode pelacak di dalamnya adalah data contoh untuk memperlihatkan cara kerja situsnya.
 
 ![Gedung studio di awal cerita](docs/screenshots/adegan-studio.jpg)
 
@@ -143,7 +143,7 @@ Kode dirilis dengan lisensi [MIT](LICENSE).
 
 **Demo:** https://sekar-janji.vercel.app/?lang=en
 
-> A **concept project** by [ADFA STONES](https://adfa-stones.vercel.app/?ref=sekar-janji). Sekar Janji is a sample name. The studio, prices, venues, date availability, reviews, and tracking codes are sample data that show how the site works.
+> A **concept project** by [ADFA STONES](https://adfastones.com/?ref=sekar-janji). Sekar Janji is a sample name. The studio, prices, venues, date availability, reviews, and tracking codes are sample data that show how the site works.
 
 What is inside:
 
